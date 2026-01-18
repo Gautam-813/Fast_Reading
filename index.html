@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flash Read - Speed Reading Trainer | Read 2-3x Faster</title>
+    <meta name="description" content="Improve your reading speed with ORP-based RSVP technology. Train your brain to read 2-3x faster with scientifically proven methods.">
+    <meta name="keywords" content="speed reading, RSVP, ORP, reading trainer, fast reading, comprehension">
+    <meta name="author" content="Flash Read">
+    <meta name="theme-color" content="#667eea">
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://flashread.app/">
+    <meta property="og:title" content="Flash Read - Speed Reading Trainer">
+    <meta property="og:description" content="Improve your reading speed with ORP-based RSVP technology. Train your brain to read 2-3x faster.">
+    <meta property="og:image" content="https://flashread.app/og-image.png">
+    
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://flashread.app/">
+    <meta property="twitter:title" content="Flash Read - Speed Reading Trainer">
+    <meta property="twitter:description" content="Improve your reading speed with ORP-based RSVP technology. Train your brain to read 2-3x faster.">
+    <meta property="twitter:image" content="https://flashread.app/og-image.png">
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+    
+    <!-- Preconnect for performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Accessibility -->
+    <meta name="color-scheme" content="dark light">
+</head>
+<body>
+    <!-- Skip to main content for accessibility -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    
+    <!-- Loading Screen -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-content">
+            <div class="loading-logo">⚡</div>
+            <div class="loading-text">Flash Read</div>
+            <div class="loading-subtitle">Initializing speed reader...</div>
+        </div>
+    </div>
+    
+    <div class="app-container" id="main-content">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">⚡</span>
+                <span class="logo-text">Flash Read</span>
+            </div>
+            <div class="header-controls">
+                <div class="theme-toggle" id="themeToggle">
+                    <button class="theme-btn" id="themeBtn" aria-label="Toggle theme">
+                        <span class="theme-icon" id="themeIcon">🌙</span>
+                    </button>
+                    <div class="theme-dropdown" id="themeDropdown">
+                        <button class="theme-option" data-theme="dark">🌙 Dark</button>
+                        <button class="theme-option" data-theme="light">☀️ Light</button>
+                        <button class="theme-option" data-theme="sepia">📖 Sepia</button>
+                        <button class="theme-option" data-theme="auto">🎯 Auto</button>
+                    </div>
+                </div>
+                <div class="header-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">WPM</span>
+                        <span class="stat-value" id="currentWPM">250</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Words</span>
+                        <span class="stat-value" id="wordCount">0</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Input Section -->
+            <section class="input-section" id="inputSection">
+                <div class="section-header">
+                    <h2>Start Your Speed Reading Journey</h2>
+                    <p>Paste any text below and train your brain to read faster</p>
+                </div>
+                <div class="input-container">
+                    <textarea 
+                        id="textInput" 
+                        placeholder="Paste your text here... Try an article, book chapter, or any content you want to read faster."
+                        rows="8"
+                    ></textarea>
+                    <div class="input-footer">
+                        <span class="char-count" id="charCount">0 characters</span>
+                        <button class="clear-btn" id="clearBtn">Clear</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Reader Section -->
+            <section class="reader-section" id="readerSection">
+                <div class="reader-container">
+                    <div class="word-display" id="wordDisplay">
+                        <div class="word-container">
+                            <span class="word-left" id="wordLeft"></span>
+                            <span class="word-orp" id="wordOrp"></span>
+                            <span class="word-right" id="wordRight"></span>
+                        </div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="reading-stats">
+                        <span class="word-position" id="wordPosition">0 / 0</span>
+                        <span class="time-remaining" id="timeRemaining">--:--</span>
+                    </div>
+                    <div class="live-speed-display">
+                        <div class="current-speed">
+                            <span class="speed-label">Current Speed:</span>
+                            <span class="speed-value" id="currentSpeedValue">250</span>
+                            <span class="speed-unit">WPM</span>
+                        </div>
+                        <div class="learning-progress" id="learningProgress" style="display: none;">
+                            <span class="level-info">Level <span id="currentLevel">1</span></span>
+                            <span class="next-target">Next: <span id="nextTargetWPM">175</span> WPM</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Controls Section -->
+            <section class="controls-section">
+                <div class="mode-selection">
+                    <label class="mode-label">Reading Mode</label>
+                    <div class="mode-options">
+                        <button class="mode-btn active" data-mode="normal">Normal Reading</button>
+                        <button class="mode-btn" data-mode="learning">Learn to Read Faster</button>
+                    </div>
+                </div>
+
+                <div class="wpm-control">
+                    <label class="wpm-label">
+                        Reading Speed
+                        <span class="wpm-value" id="wpmValue">250 WPM</span>
+                    </label>
+                    <input
+                        type="range"
+                        id="wpmSlider"
+                        min="100"
+                        max="1000"
+                        value="250"
+                        class="wpm-slider"
+                    >
+                    <div class="wpm-presets">
+                        <button class="preset-btn" data-wpm="150">Slow</button>
+                        <button class="preset-btn" data-wpm="250">Normal</button>
+                        <button class="preset-btn" data-wpm="400">Fast</button>
+                        <button class="preset-btn" data-wpm="600">Speed</button>
+                    </div>
+                </div>
+
+                <div class="control-buttons">
+                    <button class="btn btn-primary" id="startBtn">
+                        <span class="btn-icon">▶</span>
+                        Start Reading
+                    </button>
+                    <button class="btn btn-secondary" id="pauseBtn" style="display: none;">
+                        <span class="btn-icon">⏸</span>
+                        Pause
+                    </button>
+                    <button class="btn btn-secondary" id="resumeBtn" style="display: none;">
+                        <span class="btn-icon">▶</span>
+                        Resume
+                    </button>
+                    <button class="btn btn-outline" id="resetBtn">
+                        <span class="btn-icon">↺</span>
+                        Reset
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <div class="footer-content">
+                <p>Train your brain to read 2-3x faster with ORP technology</p>
+                <div class="footer-links">
+                    <span>💡 Tip: Start at 200 WPM and gradually increase</span>
+                    <span>⌨️ Press 'T' to toggle themes</span>
+                </div>
+                <div class="footer-stats">
+                    <span class="footer-stat">Version 2.0</span>
+                    <span class="footer-stat">Made with ❤️ for speed readers</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
