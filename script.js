@@ -50,6 +50,53 @@ class FlashReadApp {
             nextTargetWPM: document.getElementById('nextTargetWPM'),
             learningProgress: document.getElementById('learningProgress'),
 
+            // File upload elements
+            fileUploadArea: document.getElementById('fileUploadArea'),
+            fileInput: document.getElementById('fileInput'),
+            browseBtn: document.getElementById('browseBtn'),
+            removeFileBtn: document.getElementById('removeFileBtn'),
+            filePreview: document.getElementById('filePreview'),
+            fileName: document.getElementById('fileName'),
+            fileType: document.getElementById('fileType'),
+            fileSize: document.getElementById('fileSize'),
+
+            // Page selection elements
+            pageSelectionModal: document.getElementById('pageSelectionModal'),
+            startPageSelect: document.getElementById('startPageSelect'),
+            endPageSelect: document.getElementById('endPageSelect'),
+            pagePreview: document.getElementById('pagePreview'),
+            startPosition: document.getElementById('startPosition'),
+            positionPercent: document.getElementById('positionPercent'),
+            applyPageSelection: document.getElementById('applyPageSelection'),
+            cancelPageSelection: document.getElementById('cancelPageSelection'),
+            closePageModal: document.getElementById('closePageModal'),
+
+            // Multi-word elements
+            multiWordSlider: document.getElementById('multiWordSlider'),
+            multiWordValue: document.getElementById('multiWordValue'),
+            multiWordPresets: document.querySelectorAll('[data-words]'),
+
+            // Navigation elements
+            prevWordBtn: document.getElementById('prevWordBtn'),
+            nextWordBtn: document.getElementById('nextWordBtn'),
+
+            // Dictionary elements
+            dictionaryPopup: document.getElementById('dictionaryPopup'),
+            dictWord: document.getElementById('dictWord'),
+            wordDefinition: document.getElementById('wordDefinition'),
+            wordSynonyms: document.getElementById('wordSynonyms'),
+            closeDictBtn: document.getElementById('closeDictBtn'),
+
+            // Content generation elements
+            contentGenerationPanel: document.getElementById('contentGenerationPanel'),
+            contentTopic: document.getElementById('contentTopic'),
+            contentType: document.getElementById('contentType'),
+            contentDifficulty: document.getElementById('contentDifficulty'),
+            contentLength: document.getElementById('contentLength'),
+            generateContentBtn: document.getElementById('generateContentBtn'),
+            closeContentGenBtn: document.getElementById('closeContentGenBtn'),
+            showContentGenBtn: document.getElementById('showContentGenBtn'),
+
             // Theme controls
             themeToggle: document.getElementById('themeToggle'),
             themeBtn: document.getElementById('themeBtn'),
@@ -57,6 +104,16 @@ class FlashReadApp {
             themeDropdown: document.getElementById('themeDropdown'),
             themeOptions: document.querySelectorAll('.theme-option')
         };
+
+        // Multi-word properties
+        this.multiWordCount = 1; // Default to single word
+
+        // File handling properties
+        this.currentFile = null;
+        this.fileContent = '';
+        this.pdfPages = []; // Store individual page content
+        this.loadedPagesCache = new Map(); // Cache for loaded pages to manage memory
+        this.maxCachedPages = 20; // Maximum number of pages to keep in cache
 
         // Learning mode properties
         this.learningMode = false;
@@ -70,13 +127,26 @@ class FlashReadApp {
     
     init() {
         this.loadFromStorage();
+        this.loadUserProfile(); // Load user profile and progress
         this.initializeTheme();
         this.bindEvents();
         this.initializeMouseEffects();
         this.updateUI();
         this.initializeLearningMode();
+        this.initializeMultiWordControls();
     }
     
+    // Initialize multi-word controls
+    initializeMultiWordControls() {
+        // Set initial value from storage or default
+        const storedData = JSON.parse(localStorage.getItem('flashReadData') || '{}');
+        this.multiWordCount = storedData.multiWordCount || 1;
+
+        // Update the slider and display
+        this.elements.multiWordSlider.value = this.multiWordCount;
+        this.updateMultiWordDisplay();
+    }
+
     // Initialize learning mode
     initializeLearningMode() {
         // Load learning mode settings if they exist
@@ -105,10 +175,11 @@ class FlashReadApp {
         }
 
         // Split text into words, preserving punctuation
-        const wordRegex = /(\b[^\s]+\b)/g;
+        const wordRegex = /(\b[^\s]+\b|[.,!?;:\-"'"''""''"'"'])/g;
         const matches = text.match(wordRegex) || [];
 
-        return matches.map(word => {
+        // Create individual word objects with ORP calculation
+        const wordObjects = matches.map(word => {
             // Clean word and calculate ORP
             const cleanWord = word.replace(/[^\w]/g, '');
             const orpIndex = this.calculateORP(cleanWord);
@@ -122,6 +193,47 @@ class FlashReadApp {
                 delay: this.calculateDelay(word)
             };
         });
+
+        // If multi-word display is enabled, group words accordingly
+        if (this.multiWordCount > 1) {
+            return this.groupWordsIntoChunks(wordObjects);
+        }
+
+        return wordObjects;
+    }
+
+    // Group individual words into chunks for multi-word display
+    groupWordsIntoChunks(words) {
+        if (this.multiWordCount <= 1) {
+            return words;
+        }
+
+        const chunks = [];
+        for (let i = 0; i < words.length; i += this.multiWordCount) {
+            const chunk = words.slice(i, i + this.multiWordCount);
+
+            // Combine the text of all words in the chunk
+            const chunkText = chunk.map(w => w.text).join(' ');
+
+            // Calculate ORP for each word in the chunk
+            const chunkORPs = chunk.map(w => ({
+                text: w.text,
+                cleanText: w.cleanText,
+                orpIndex: w.orpIndex
+            }));
+
+            // Use the delay of the first word in the chunk
+            const chunkDelay = chunk[0].delay;
+
+            chunks.push({
+                text: chunkText,
+                words: chunkORPs, // Store individual words for ORP highlighting
+                delay: chunkDelay,
+                isChunk: true
+            });
+        }
+
+        return chunks;
     }
     
     // ORP (Optimal Recognition Point) calculation
@@ -250,27 +362,935 @@ class FlashReadApp {
 
         localStorage.setItem('flashReadLearningData', JSON.stringify(learningData));
     }
+
+    // Handle file selection
+    handleFileSelect(file) {
+        // Validate file type
+        const validTypes = ['text/plain', 'application/pdf'];
+        const fileExtension = file.name.split('.').pop().toLowerCase();
+
+        if (!validTypes.includes(file.type) && !['txt', 'pdf'].includes(fileExtension)) {
+            this.showMessage('Invalid file type. Please upload a TXT or PDF file.', 'error');
+            return;
+        }
+
+        // Check file size (limit to 10MB)
+        if (file.size > 10 * 1024 * 1024) {
+            this.showMessage('File too large. Please upload a file smaller than 10MB.', 'error');
+            return;
+        }
+
+        this.currentFile = file;
+        this.updateFilePreview();
+
+        // Process the file based on type
+        if (file.type === 'text/plain' || fileExtension === 'txt') {
+            this.processTxtFile(file);
+        } else if (file.type === 'application/pdf' || fileExtension === 'pdf') {
+            this.processPdfFile(file);
+        }
+    }
+
+    // Process TXT file
+    processTxtFile(file) {
+        const reader = new FileReader();
+
+        reader.onload = (e) => {
+            this.fileContent = e.target.result;
+            this.populateTextInput(this.fileContent);
+            this.showMessage('Text file loaded successfully!', 'success');
+        };
+
+        reader.onerror = () => {
+            this.showMessage('Error reading text file.', 'error');
+            this.removeCurrentFile();
+        };
+
+        reader.readAsText(file);
+    }
+
+    // Process PDF file with smart loading for large documents
+    async processPdfFile(file) {
+        // Show loading message
+        this.showMessage('Processing PDF file...', 'success');
+
+        try {
+            // Dynamically load PDF.js if not already loaded
+            if (typeof pdfjsLib === 'undefined') {
+                await this.loadPdfJs();
+            }
+
+            const typedArray = await this.readFileAsArrayBuffer(file);
+            this.pdfDoc = await pdfjsLib.getDocument(typedArray).promise;
+            const numPages = this.pdfDoc.numPages;
+
+            // Create lightweight index of pages without loading all content
+            this.pdfPages = [];
+            for (let i = 1; i <= numPages; i++) {
+                this.pdfPages.push({
+                    pageNumber: i,
+                    content: null, // Will load content on demand
+                    length: 0, // Will update when content is loaded
+                    loaded: false // Flag to track if content is loaded
+                });
+            }
+
+            // Show page selection modal with virtual scrolling
+            this.showPageSelectionModal();
+
+            this.showMessage(`PDF indexed successfully! Found ${numPages} page(s). Content will load on demand.`, 'success');
+        } catch (error) {
+            console.error('Error processing PDF:', error);
+            this.showMessage('Error processing PDF file. Please try another file.', 'error');
+            this.removeCurrentFile();
+        }
+    }
+
+    // Dynamically load PDF.js library
+    async loadPdfJs() {
+        return new Promise((resolve, reject) => {
+            if (typeof pdfjsLib !== 'undefined') {
+                resolve();
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            script.onload = () => {
+                // Set the worker source
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                resolve();
+            };
+            script.onerror = () => {
+                reject(new Error('Failed to load PDF.js library'));
+            };
+            document.head.appendChild(script);
+        });
+    }
+
+    // Helper to read file as ArrayBuffer
+    readFileAsArrayBuffer(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => {
+                resolve(reader.result);
+            };
+
+            reader.onerror = () => {
+                reject(new Error('Error reading file'));
+            };
+
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    // Populate text input with file content
+    populateTextInput(content) {
+        // Only populate if the textarea is empty or user confirms
+        if (this.elements.textInput.value.trim() === '' ||
+            confirm('This will replace the current text. Continue?')) {
+            this.elements.textInput.value = content;
+            this.updateCharCount();
+            this.saveToStorage();
+        }
+    }
+
+    // Update file preview display
+    updateFilePreview() {
+        if (this.currentFile) {
+            this.elements.fileName.textContent = this.currentFile.name;
+            this.elements.fileType.textContent = this.currentFile.type || this.currentFile.name.split('.').pop().toUpperCase();
+            this.elements.fileSize.textContent = this.formatFileSize(this.currentFile.size);
+
+            this.elements.filePreview.style.display = 'block';
+            this.elements.fileUploadArea.style.display = 'none';
+        }
+    }
+
+    // Remove current file
+    removeCurrentFile() {
+        this.currentFile = null;
+        this.fileContent = '';
+
+        this.elements.filePreview.style.display = 'none';
+        this.elements.fileUploadArea.style.display = 'block';
+
+        // Optionally clear the text input
+        if (confirm('Do you want to clear the text as well?')) {
+            this.elements.textInput.value = '';
+            this.updateCharCount();
+            this.saveToStorage();
+        }
+    }
+
+    // Format file size for display
+    formatFileSize(bytes) {
+        if (bytes === 0) return '0 Bytes';
+
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    // Show page selection modal
+    showPageSelectionModal() {
+        // Populate page selection dropdowns
+        this.populatePageSelectors();
+
+        // Show the modal
+        this.elements.pageSelectionModal.style.display = 'flex';
+
+        // Set up event listeners for the modal
+        this.setupPageSelectionEvents();
+    }
+
+    // Populate page selection dropdowns
+    populatePageSelectors() {
+        // Clear existing options
+        this.elements.startPageSelect.innerHTML = '<option value="">Select starting page</option>';
+        this.elements.endPageSelect.innerHTML = '<option value="">Select ending page</option>';
+
+        // Add options for each page
+        this.pdfPages.forEach(page => {
+            const startOption = document.createElement('option');
+            startOption.value = page.pageNumber;
+            startOption.textContent = `Page ${page.pageNumber}`;
+            this.elements.startPageSelect.appendChild(startOption);
+
+            const endOption = document.createElement('option');
+            endOption.value = page.pageNumber;
+            endOption.textContent = `Page ${page.pageNumber}`;
+            this.elements.endPageSelect.appendChild(endOption);
+        });
+
+        // Set default end page to the last page
+        if (this.pdfPages.length > 0) {
+            this.elements.endPageSelect.value = this.pdfPages[this.pdfPages.length - 1].pageNumber;
+        }
+    }
+
+    // Set up event listeners for page selection modal
+    setupPageSelectionEvents() {
+        // Start page selection change
+        this.elements.startPageSelect.addEventListener('change', async (e) => {
+            const pageNum = parseInt(e.target.value);
+            if (pageNum) {
+                await this.showPagePreview(pageNum);
+            }
+        });
+
+        // Position slider change
+        this.elements.startPosition.addEventListener('input', async (e) => {
+            const percent = e.target.value;
+            this.elements.positionPercent.textContent = `${percent}%`;
+
+            // Update preview based on position
+            const selectedPage = parseInt(this.elements.startPageSelect.value);
+            if (selectedPage) {
+                await this.showPagePreview(selectedPage, percent);
+            }
+        });
+
+        // Apply selection button
+        this.elements.applyPageSelection.removeEventListener('click', this.handleApplyPageSelection);
+        this.elements.applyPageSelection.addEventListener('click', this.handleApplyPageSelection.bind(this));
+
+        // Cancel/close buttons
+        this.elements.cancelPageSelection.addEventListener('click', () => {
+            this.closePageSelectionModal();
+        });
+
+        this.elements.closePageModal.addEventListener('click', () => {
+            this.closePageSelectionModal();
+        });
+
+        // Close modal when clicking outside
+        this.elements.pageSelectionModal.addEventListener('click', (e) => {
+            if (e.target === this.elements.pageSelectionModal) {
+                this.closePageSelectionModal();
+            }
+        });
+    }
+
+    // Load page content on demand with caching
+    async loadPageContent(pageNum) {
+        // Check if page content is already in cache
+        if (this.loadedPagesCache.has(pageNum)) {
+            return this.loadedPagesCache.get(pageNum);
+        }
+
+        const pageIndex = pageNum - 1;
+        if (pageIndex < 0 || pageIndex >= this.pdfPages.length) {
+            throw new Error(`Page number ${pageNum} is out of range`);
+        }
+
+        const page = this.pdfPages[pageIndex];
+
+        // If content is already loaded in the page object, return it
+        if (page.loaded && page.content) {
+            // Add to cache
+            this.addToCache(pageNum, page.content);
+            return page.content;
+        }
+
+        // Show loading indicator
+        this.elements.pagePreview.textContent = 'Loading page...';
+
+        try {
+            // Get the PDF document reference
+            if (!this.pdfDoc) {
+                throw new Error('PDF document reference not available. File may have been closed.');
+            }
+
+            // Load the specific page content
+            const pdfPage = await this.pdfDoc.getPage(pageNum);
+            const textContent = await pdfPage.getTextContent();
+            const pageText = textContent.items.map(item => item.str).join(' ');
+
+            // Update the page object with content
+            page.content = pageText;
+            page.length = pageText.length;
+            page.loaded = true;
+
+            // Add to cache
+            this.addToCache(pageNum, pageText);
+
+            return pageText;
+        } catch (error) {
+            console.error(`Error loading page ${pageNum}:`, error);
+            throw error;
+        }
+    }
+
+    // Add page content to cache
+    addToCache(pageNum, content) {
+        // If cache is at max capacity, remove oldest entry
+        if (this.loadedPagesCache.size >= this.maxCachedPages) {
+            const firstKey = this.loadedPagesCache.keys().next().value;
+            this.loadedPagesCache.delete(firstKey);
+        }
+
+        // Add new content to cache
+        this.loadedPagesCache.set(pageNum, content);
+    }
+
+    // Clear cache when needed
+    clearCache() {
+        this.loadedPagesCache.clear();
+    }
+
+    // Check memory usage and warn if too high
+    checkMemoryUsage() {
+        // Simple check: if we have too many pages loaded, warn the user
+        const loadedPagesCount = Array.from(this.loadedPagesCache.values()).length;
+
+        if (loadedPagesCount > this.maxCachedPages * 0.8) { // 80% of max
+            console.warn(`High memory usage: ${loadedPagesCount}/${this.maxCachedPages} pages loaded.`);
+            // Could show a warning to the user here if needed
+        }
+    }
+
+    // Cleanup resources when removing file
+    removeCurrentFile() {
+        this.currentFile = null;
+        this.fileContent = '';
+        this.pdfPages = [];
+        this.clearCache(); // Clear the page cache
+
+        // Close and clean up PDF document reference
+        if (this.pdfDoc) {
+            this.pdfDoc.cleanup(); // PDF.js cleanup method
+            this.pdfDoc = null;
+        }
+
+        this.elements.filePreview.style.display = 'none';
+        this.elements.fileUploadArea.style.display = 'block';
+
+        // Optionally clear the text input
+        if (confirm('Do you want to clear the text as well?')) {
+            this.elements.textInput.value = '';
+            this.updateCharCount();
+            this.saveToStorage();
+        }
+    }
+
+    // Monitor memory and manage cache size
+    async monitorAndManageMemory() {
+        // Check cache size periodically
+        if (this.loadedPagesCache.size > this.maxCachedPages) {
+            // Remove oldest entries to maintain cache size
+            const keys = Array.from(this.loadedPagesCache.keys());
+            const excessCount = this.loadedPagesCache.size - this.maxCachedPages;
+
+            for (let i = 0; i < excessCount; i++) {
+                this.loadedPagesCache.delete(keys[i]);
+            }
+        }
+
+        // Check memory usage
+        this.checkMemoryUsage();
+    }
+
+    // Update multi-word display
+    updateMultiWordDisplay() {
+        // Update the display value
+        const wordText = this.multiWordCount === 1 ? 'word' : 'words';
+        this.elements.multiWordValue.textContent = `${this.multiWordCount} ${wordText}`;
+
+        // Update preset buttons active state
+        this.elements.multiWordPresets.forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.words) === this.multiWordCount);
+        });
+    }
+
+    // Show dictionary popup for a word
+    async showDictionaryPopup(word) {
+        if (!word || word.trim() === '') return;
+
+        // Set the word in the header
+        this.elements.dictWord.textContent = word;
+
+        // Show loading state
+        this.elements.wordDefinition.textContent = 'Loading definition...';
+        this.elements.wordSynonyms.textContent = '';
+
+        // Show the popup
+        this.elements.dictionaryPopup.style.display = 'flex';
+
+        try {
+            // Fetch definition from a free dictionary API
+            const definition = await this.fetchWordDefinition(word);
+
+            if (definition) {
+                this.elements.wordDefinition.innerHTML = definition.definition || 'No definition found.';
+                this.elements.wordSynonyms.innerHTML = definition.synonyms ? `<strong>Synonyms:</strong> ${definition.synonyms.join(', ')}` : '';
+            } else {
+                this.elements.wordDefinition.textContent = 'Definition not found.';
+            }
+        } catch (error) {
+            console.error('Error fetching definition:', error);
+            this.elements.wordDefinition.textContent = 'Error loading definition. Please try again.';
+        }
+    }
+
+    // Fetch word definition from API
+    async fetchWordDefinition(word) {
+        try {
+            // Using a free dictionary API
+            const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            if (data && data[0]) {
+                const firstResult = data[0];
+                const meaning = firstResult.meanings[0]; // Get first meaning
+
+                if (meaning && meaning.definitions[0]) {
+                    const definition = meaning.definitions[0].definition;
+                    const example = meaning.definitions[0].example ? `Example: ${meaning.definitions[0].example}` : '';
+
+                    // Get synonyms if available
+                    const synonyms = meaning.definitions[0].synonyms || [];
+
+                    return {
+                        definition: `${definition} ${example}`,
+                        synonyms: synonyms
+                    };
+                }
+            }
+
+            return null;
+        } catch (error) {
+            console.error('Error fetching definition:', error);
+            return null;
+        }
+    }
+
+    // Close dictionary popup
+    closeDictionaryPopup() {
+        this.elements.dictionaryPopup.style.display = 'none';
+    }
+
+    // Show content generation panel
+    showContentGenerationPanel() {
+        this.elements.contentGenerationPanel.style.display = 'block';
+    }
+
+    // Close content generation panel
+    closeContentGenerationPanel() {
+        this.elements.contentGenerationPanel.style.display = 'none';
+    }
+
+    // Generate content using browser-based AI
+    async generateContent() {
+        const topic = this.elements.contentTopic.value.trim();
+        const type = this.elements.contentType.value;
+        const difficulty = this.elements.contentDifficulty.value;
+        const length = this.elements.contentLength.value;
+
+        if (!topic) {
+            this.showMessage('Please enter a topic or request.', 'error');
+            return;
+        }
+
+        // Show loading state
+        this.elements.generateContentBtn.disabled = true;
+        this.elements.generateContentBtn.innerHTML = '<span class="btn-icon">⏳</span> Generating...';
+
+        try {
+            // Simulate AI generation with predefined templates
+            // In a real implementation, this would connect to a browser-based AI model
+            const generatedContent = await this.simulateContentGeneration(topic, type, difficulty, length);
+
+            // Insert the generated content into the text input
+            this.elements.textInput.value = generatedContent;
+            this.updateCharCount();
+            this.saveToStorage();
+
+            // Add to generated content history
+            const params = {
+                topic,
+                type,
+                difficulty,
+                length
+            };
+            this.addToGeneratedContentHistory(generatedContent, params);
+
+            // Show success message
+            this.showMessage('Content generated successfully! Ready for reading.', 'success');
+
+            // Close the panel
+            this.closeContentGenerationPanel();
+        } catch (error) {
+            console.error('Error generating content:', error);
+            this.showMessage('Error generating content. Please try again.', 'error');
+        } finally {
+            // Reset button state
+            this.elements.generateContentBtn.disabled = false;
+            this.elements.generateContentBtn.innerHTML = '<span class="btn-icon">✨</span> Generate Content';
+        }
+    }
+
+    // Simulate content generation (in a real implementation, this would use AI)
+    async simulateContentGeneration(topic, type, difficulty, length) {
+        // This is a simulation - in a real implementation, we would use a browser-based AI model
+        // For now, we'll create template-based content
+
+        // Wait to simulate processing time
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        // Define content templates based on parameters
+        const templates = {
+            paragraph: {
+                easy: [
+                    `The ${topic} is wonderful. It makes people happy. Everyone loves ${topic}.`,
+                    `A ${topic} is special. It brings joy. Many people enjoy ${topic}.`,
+                    `Look at the ${topic}. It is amazing. The ${topic} shines bright.`
+                ],
+                medium: [
+                    `The fascinating world of ${topic} offers numerous benefits. Experts agree that ${topic} plays a crucial role in our daily lives. Understanding ${topic} can lead to improved outcomes.`,
+                    `When discussing ${topic}, it's important to consider various perspectives. The impact of ${topic} extends beyond immediate observations. Further exploration reveals deeper insights about ${topic}.`,
+                    `Modern approaches to ${topic} have evolved significantly. The study of ${topic} encompasses multiple disciplines. Researchers continue to uncover new aspects of ${topic}.`
+                ],
+                hard: [
+                    `The ontological implications of ${topic} present a complex philosophical framework. Contemporary discourse on ${topic} challenges traditional epistemological assumptions. The hermeneutical interpretation of ${topic} requires interdisciplinary synthesis.`,
+                    `Quantum mechanics and ${topic} intersect in unexpected ways. The theoretical framework of ${topic} suggests novel approaches to understanding consciousness. Empirical evidence supports the correlation between ${topic} and observable phenomena.`,
+                    `Postmodern interpretations of ${topic} reveal underlying structural patterns. The dialectical relationship between ${topic} and societal constructs demands rigorous analysis. Phenomenological studies of ${topic} contribute to broader anthropological understanding.`
+                ]
+            },
+            rhyme: {
+                easy: [
+                    `The ${topic} goes up high,\nIt dances in the sky.\nThe ${topic} is fun to see,\nIt floats so happily.`,
+                    `Little ${topic} here and there,\nDancing in the air.\n${topic} is so bright and new,\nBringing joy to me and you.`
+                ],
+                medium: [
+                    `In the realm where ${topic} dwells,\nStories that enchantment tells,\nAncient wisdom, modern grace,\n${topic} lights up time and space.`,
+                    `When the ${topic} comes to play,\nSunshine brightens up the day.\nChildren laugh and flowers bloom,\n${topic} chases winter's gloom.`
+                ],
+                hard: [
+                    `Upon the precipice of ${topic}'s domain,\nWhere thoughts converge and souls remain,\nPhilosophical echoes resonate,\nThrough the corridors of fate.`,
+                    `The metaphysical ${topic} unfolds,\nIn quantum patterns, truth beholds.\nRelativistic frames align,\nIn ${topic}'s space-time design.`
+                ]
+            },
+            story: {
+                easy: [
+                    `Once upon a time, there was a ${topic}. The ${topic} lived in a house. The ${topic} had friends. The ${topic} was happy.`,
+                    `There lived a ${topic} long ago. The ${topic} liked to play. The ${topic} had fun every day. The ${topic} smiled.`
+                ],
+                medium: [
+                    `In a distant land, there existed a remarkable ${topic}. This ${topic} possessed unique abilities that amazed everyone. People traveled from far and wide to witness the ${topic}'s extraordinary talents. Eventually, the ${topic} became a legend.`,
+                    `The village was home to an unusual ${topic}. This ${topic} had a special gift that helped others. Day by day, the ${topic} grew wiser. Soon, everyone looked up to the ${topic} for guidance.`
+                ],
+                hard: [
+                    `In the annals of temporal displacement, the ${topic} emerged as a paradigmatic anomaly. Its existence challenged conventional understanding of causality. Through multidimensional analysis, scholars discovered that the ${topic} operated within a non-linear framework of reality. This revelation transformed our comprehension of existential constants.`,
+                    `The chronicles of ${topic} began in an era of unprecedented scientific discovery. As quantum theorists explored the boundaries of perception, the ${topic} manifested as a bridge between classical and relativistic physics. The implications of ${topic}'s presence extended beyond theoretical frameworks into practical applications.`
+                ]
+            }
+        };
+
+        // Select appropriate template based on parameters
+        const selectedTemplates = templates[type]?.[difficulty] || templates.paragraph.easy;
+        const randomTemplate = selectedTemplates[Math.floor(Math.random() * selectedTemplates.length)];
+
+        // Adjust length based on user selection
+        let content = randomTemplate;
+
+        if (length === 'medium') {
+            // Add more content for medium length
+            content += ' ' + randomTemplate;
+        } else if (length === 'long') {
+            // Add even more content for long length
+            content += ' ' + randomTemplate + ' ' + randomTemplate;
+        }
+
+        return content;
+    }
+
+    // Save user profile and progress
+    saveUserProfile() {
+        const userProfile = {
+            userLevel: this.userLevel,
+            sessionCount: this.sessionCount,
+            successfulSessions: this.successfulSessions,
+            currentTargetWPM: this.currentTargetWPM,
+            multiWordCount: this.multiWordCount,
+            learningMode: this.learningMode,
+            readingStats: {
+                totalWordsRead: this.totalWordsRead || 0,
+                totalReadingTime: this.totalReadingTime || 0,
+                averageWPM: this.averageWPM || 0,
+                lastActive: Date.now()
+            },
+            preferences: {
+                theme: this.currentTheme,
+                wpm: this.wpm,
+                autoAdvance: this.autoAdvance || true
+            },
+            generatedContentHistory: this.generatedContentHistory || [],
+            timestamp: Date.now()
+        };
+
+        localStorage.setItem('flashReadUserProfile', JSON.stringify(userProfile));
+    }
+
+    // Load user profile and progress
+    loadUserProfile() {
+        try {
+            const stored = localStorage.getItem('flashReadUserProfile');
+            if (stored) {
+                const profile = JSON.parse(stored);
+
+                // Only restore if data is recent (within 30 days)
+                const isRecent = (Date.now() - profile.timestamp) < 30 * 24 * 60 * 60 * 1000;
+
+                if (isRecent) {
+                    // Restore learning mode settings
+                    this.userLevel = profile.userLevel || this.userLevel;
+                    this.sessionCount = profile.sessionCount || this.sessionCount;
+                    this.successfulSessions = profile.successfulSessions || this.successfulSessions;
+                    this.currentTargetWPM = profile.currentTargetWPM || this.currentTargetWPM;
+                    this.learningMode = profile.learningMode || this.learningMode;
+
+                    // Restore reading stats
+                    this.totalWordsRead = profile.readingStats?.totalWordsRead || 0;
+                    this.totalReadingTime = profile.readingStats?.totalReadingTime || 0;
+                    this.averageWPM = profile.readingStats?.averageWPM || 0;
+
+                    // Restore preferences
+                    this.currentTheme = profile.preferences?.theme || this.currentTheme;
+                    this.wpm = profile.preferences?.wpm || this.wpm;
+                    this.multiWordCount = profile.multiWordCount || this.multiWordCount;
+                    this.autoAdvance = profile.preferences?.autoAdvance ?? true;
+
+                    // Restore generated content history
+                    this.generatedContentHistory = profile.generatedContentHistory || [];
+
+                    // Update UI to reflect loaded settings
+                    this.updateUI();
+                    this.updateLiveSpeedDisplay();
+                }
+            }
+        } catch (error) {
+            console.warn('Failed to load user profile:', error);
+        }
+    }
+
+    // Update reading statistics
+    updateReadingStats(wordsRead, readingTime) {
+        this.totalWordsRead = (this.totalWordsRead || 0) + wordsRead;
+        this.totalReadingTime = (this.totalReadingTime || 0) + readingTime;
+
+        // Calculate average WPM
+        if (this.totalReadingTime > 0) {
+            const totalMinutes = this.totalReadingTime / 60000; // Convert ms to minutes
+            this.averageWPM = Math.round(this.totalWordsRead / totalMinutes);
+        }
+
+        this.saveUserProfile();
+    }
+
+    // Add generated content to history
+    addToGeneratedContentHistory(content, params) {
+        if (!this.generatedContentHistory) {
+            this.generatedContentHistory = [];
+        }
+
+        const historyItem = {
+            content: content,
+            params: params,
+            timestamp: Date.now(),
+            wordCount: content.split(/\s+/).length
+        };
+
+        // Add to beginning of array
+        this.generatedContentHistory.unshift(historyItem);
+
+        // Keep only last 20 items
+        if (this.generatedContentHistory.length > 20) {
+            this.generatedContentHistory = this.generatedContentHistory.slice(0, 20);
+        }
+
+        this.saveUserProfile();
+    }
+
+    // Scroll to reading area for better mobile UX
+    scrollToReadingArea() {
+        const readerSection = this.elements.readerSection;
+        if (readerSection) {
+            // Use smooth scrolling to bring the reading area into view
+            readerSection.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+                inline: 'nearest'
+            });
+        }
+    }
+
+    // Navigate to previous word
+    previousWord() {
+        if (this.currentWordIndex > 0) {
+            this.currentWordIndex--;
+            this.displayCurrentWord();
+        } else {
+            this.showMessage('Already at the beginning of the text.', 'warning');
+        }
+    }
+
+    // Navigate to next word
+    nextWord() {
+        if (this.currentWordIndex < this.words.length - 1) {
+            this.currentWordIndex++;
+            this.displayCurrentWord();
+        } else {
+            this.showMessage('Already at the end of the text.', 'warning');
+        }
+    }
+
+    // Display the current word without advancing
+    displayCurrentWord() {
+        if (this.currentWordIndex >= 0 && this.currentWordIndex < this.words.length) {
+            const wordData = this.words[this.currentWordIndex];
+            const formattedWord = this.formatWordWithORP(wordData);
+
+            // Update display with fixed ORP positioning
+            const wordContainer = document.querySelector('.word-container');
+            wordContainer.classList.add('word-change');
+
+            this.elements.wordLeft.textContent = formattedWord.left;
+            // For multi-word chunks, we need to set innerHTML to render the spans
+            if (wordData.isChunk) {
+                this.elements.wordOrp.innerHTML = formattedWord.orp;
+                // Ensure the ORP element has the right style for multiple highlighted letters
+                this.elements.wordOrp.style.fontSize = this.multiWordCount > 1 ? '2.5rem' : '3.5rem';
+            } else {
+                this.elements.wordOrp.textContent = formattedWord.orp;
+                // Reset to normal size for single words
+                this.elements.wordOrp.style.fontSize = '3.5rem';
+            }
+            this.elements.wordRight.textContent = formattedWord.right;
+
+            // Reset ORP color in case it was changed for completion
+            this.elements.wordOrp.style.color = '';
+
+            setTimeout(() => {
+                wordContainer.classList.remove('word-change');
+            }, 300);
+
+            this.updateProgress();
+            this.updateStats();
+        }
+    }
+
+    // Show page preview with on-demand loading
+    async showPagePreview(pageNum, positionPercent = 0) {
+        try {
+            // Load page content if not already loaded
+            const pageContent = await this.loadPageContent(pageNum);
+
+            // Calculate the text to show based on position percentage
+            const positionIndex = Math.floor((positionPercent / 100) * pageContent.length);
+            let previewText = pageContent.substring(positionIndex, positionIndex + 300);
+
+            // If we're not at the beginning, add ellipsis to indicate there's more before
+            if (positionIndex > 0) {
+                previewText = '...' + previewText;
+            }
+
+            // If we reach the end of the page content, indicate that too
+            if (positionIndex + 300 >= pageContent.length) {
+                previewText += '...';
+            }
+
+            // Format preview text (truncate if too long)
+            if (previewText.length > 300) {
+                previewText = previewText.substring(0, 300) + '...';
+            }
+
+            this.elements.pagePreview.textContent = previewText || 'No content to preview';
+        } catch (error) {
+            console.error('Error showing page preview:', error);
+            this.elements.pagePreview.textContent = 'Error loading page content';
+        }
+    }
+
+    // Handle applying page selection
+    async handleApplyPageSelection() {
+        const startPage = parseInt(this.elements.startPageSelect.value);
+        const endPage = parseInt(this.elements.endPageSelect.value);
+        const startPosition = parseInt(this.elements.startPosition.value) / 100; // Convert to decimal
+
+        if (!startPage) {
+            this.showMessage('Please select a starting page.', 'error');
+            return;
+        }
+
+        if (endPage && startPage > endPage) {
+            this.showMessage('Starting page cannot be after ending page.', 'error');
+            return;
+        }
+
+        // Generate content based on selection
+        await this.generateContentFromSelection(startPage, endPage, startPosition);
+
+        // Close the modal
+        this.closePageSelectionModal();
+    }
+
+    // Generate content from selected pages and position
+    async generateContentFromSelection(startPage, endPage, startPosition) {
+        let selectedContent = '';
+
+        // Determine the range of pages to include
+        const startPageIndex = startPage - 1; // Convert to 0-based index
+        const endPageIndex = endPage ? endPage - 1 : this.pdfPages.length - 1; // Default to last page if no end specified
+
+        for (let i = startPageIndex; i <= endPageIndex; i++) {
+            if (i >= this.pdfPages.length) break;
+
+            const pageNum = i + 1; // Convert back to 1-based page number
+            const pageContent = await this.loadPageContent(pageNum);
+
+            if (i === startPageIndex) {
+                // For the first page, start from the specified position
+                const startPositionIndex = Math.floor(startPosition * pageContent.length);
+                selectedContent += pageContent.substring(startPositionIndex);
+            } else {
+                // For subsequent pages, include all content
+                selectedContent += ' ' + pageContent;
+            }
+
+            // Add page separator
+            if (i < endPageIndex) {
+                selectedContent += '\n\n---------- PAGE BREAK ----------\n\n';
+            }
+        }
+
+        // Update the text input with the selected content
+        this.fileContent = selectedContent.trim();
+        this.populateTextInput(this.fileContent);
+
+        this.showMessage(`Content selected from page ${startPage}${endPage ? ` to ${endPage}` : ''}.`, 'success');
+    }
+
+    // Close page selection modal
+    closePageSelectionModal() {
+        this.elements.pageSelectionModal.style.display = 'none';
+    }
     
-    // Format word with fixed ORP position
+    // Format word with fixed ORP position (handles both single words and chunks)
     formatWordWithORP(wordData) {
+        // If this is a multi-word chunk, format differently
+        if (wordData.isChunk && wordData.words) {
+            return this.formatWordChunk(wordData);
+        }
+
+        // Original single word formatting
         const { text, orpIndex } = wordData;
-        
+
         if (orpIndex >= 0 && orpIndex < text.length) {
             const leftPart = text.substring(0, orpIndex);
             const orpLetter = text.substring(orpIndex, orpIndex + 1);
             const rightPart = text.substring(orpIndex + 1);
-            
+
             return {
                 left: leftPart,
                 orp: orpLetter,
                 right: rightPart
             };
         }
-        
+
         // Fallback for single character words
         return {
             left: '',
             orp: text,
+            right: ''
+        };
+    }
+
+    // Format a chunk of multiple words with ORP highlighting
+    formatWordChunk(chunkData) {
+        const { text, words } = chunkData;
+
+        // For multi-word chunks, we'll highlight the ORP of each word
+        let formattedText = '';
+
+        // Split the chunk text into individual words
+        const chunkWords = text.split(' ');
+
+        chunkWords.forEach((word, index) => {
+            if (index < words.length) {
+                const wordData = words[index];
+                const orpIndex = wordData.orpIndex;
+
+                if (orpIndex >= 0 && orpIndex < word.length) {
+                    const leftPart = word.substring(0, orpIndex);
+                    const orpLetter = `<span class="orp-highlight">${word.substring(orpIndex, orpIndex + 1)}</span>`;
+                    const rightPart = word.substring(orpIndex + 1);
+
+                    formattedText += `${leftPart}${orpLetter}${rightPart}`;
+                } else {
+                    formattedText += word; // If no ORP found, use the whole word
+                }
+            } else {
+                formattedText += word; // For words without ORP data
+            }
+
+            // Add space between words except for the last one
+            if (index < chunkWords.length - 1) {
+                formattedText += ' ';
+            }
+        });
+
+        return {
+            left: '',
+            orp: formattedText,
             right: ''
         };
     }
@@ -313,33 +1333,42 @@ class FlashReadApp {
     
     displayNextWord() {
         if (this.state !== 'RUNNING') return;
-        
+
         if (this.currentWordIndex >= this.words.length) {
             this.setState('COMPLETED');
             return;
         }
-        
+
         const wordData = this.words[this.currentWordIndex];
         const formattedWord = this.formatWordWithORP(wordData);
-        
+
         // Update display with fixed ORP positioning
         const wordContainer = document.querySelector('.word-container');
         wordContainer.classList.add('word-change');
-        
+
         this.elements.wordLeft.textContent = formattedWord.left;
-        this.elements.wordOrp.textContent = formattedWord.orp;
+        // For multi-word chunks, we need to set innerHTML to render the spans
+        if (wordData.isChunk) {
+            this.elements.wordOrp.innerHTML = formattedWord.orp;
+            // Ensure the ORP element has the right style for multiple highlighted letters
+            this.elements.wordOrp.style.fontSize = this.multiWordCount > 1 ? '2.5rem' : '3.5rem';
+        } else {
+            this.elements.wordOrp.textContent = formattedWord.orp;
+            // Reset to normal size for single words
+            this.elements.wordOrp.style.fontSize = '3.5rem';
+        }
         this.elements.wordRight.textContent = formattedWord.right;
-        
+
         // Reset ORP color in case it was changed for completion
         this.elements.wordOrp.style.color = '';
-        
+
         setTimeout(() => {
             wordContainer.classList.remove('word-change');
         }, 300);
-        
+
         this.updateProgress();
         this.updateStats();
-        
+
         // Schedule next word
         this.timer = setTimeout(() => {
             this.currentWordIndex++;
@@ -569,6 +1598,116 @@ class FlashReadApp {
             });
         });
 
+        // File upload functionality
+        this.elements.browseBtn.addEventListener('click', () => {
+            this.elements.fileInput.click();
+        });
+
+        this.elements.fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                this.handleFileSelect(e.target.files[0]);
+            }
+        });
+
+        // Drag and drop functionality
+        this.elements.fileUploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            this.elements.fileUploadArea.classList.add('drag-over');
+        });
+
+        this.elements.fileUploadArea.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            this.elements.fileUploadArea.classList.remove('drag-over');
+        });
+
+        this.elements.fileUploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            this.elements.fileUploadArea.classList.remove('drag-over');
+
+            if (e.dataTransfer.files.length > 0) {
+                this.handleFileSelect(e.dataTransfer.files[0]);
+            }
+        });
+
+        // Click to upload functionality
+        this.elements.fileUploadArea.addEventListener('click', (e) => {
+            // Only trigger file selection if not clicking on the remove button
+            if (!e.target.closest('.remove-file-btn')) {
+                this.elements.fileInput.click();
+            }
+        });
+
+        // Remove file functionality
+        this.elements.removeFileBtn.addEventListener('click', () => {
+            this.removeCurrentFile();
+        });
+
+        // Multi-word controls
+        this.elements.multiWordSlider.addEventListener('input', (e) => {
+            this.multiWordCount = parseInt(e.target.value);
+            this.updateMultiWordDisplay();
+
+            // Regenerate word chunks if we have text
+            if (this.elements.textInput.value.trim() !== '') {
+                this.words = this.parseText(this.elements.textInput.value);
+                this.currentWordIndex = 0;
+            }
+
+            this.saveToStorage();
+        });
+
+        // Multi-word preset buttons
+        this.elements.multiWordPresets.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const wordCount = parseInt(btn.dataset.words);
+                this.multiWordCount = wordCount;
+                this.elements.multiWordSlider.value = wordCount;
+                this.updateMultiWordDisplay();
+
+                // Regenerate word chunks if we have text
+                if (this.elements.textInput.value.trim() !== '') {
+                    this.words = this.parseText(this.elements.textInput.value);
+                    this.currentWordIndex = 0;
+                }
+
+                this.saveToStorage();
+            });
+        });
+
+        // Navigation controls
+        this.elements.prevWordBtn.addEventListener('click', () => {
+            this.previousWord();
+        });
+
+        this.elements.nextWordBtn.addEventListener('click', () => {
+            this.nextWord();
+        });
+
+        // Dictionary popup close button
+        this.elements.closeDictBtn.addEventListener('click', () => {
+            this.closeDictionaryPopup();
+        });
+
+        // Close dictionary popup when clicking outside
+        this.elements.dictionaryPopup.addEventListener('click', (e) => {
+            if (e.target === this.elements.dictionaryPopup) {
+                this.closeDictionaryPopup();
+            }
+        });
+
+        // Content generation panel controls
+        this.elements.showContentGenBtn.addEventListener('click', () => {
+            this.showContentGenerationPanel();
+        });
+
+        this.elements.closeContentGenBtn.addEventListener('click', () => {
+            this.closeContentGenerationPanel();
+        });
+
+        this.elements.generateContentBtn.addEventListener('click', async () => {
+            await this.generateContent();
+        });
+
         // WPM controls
         this.elements.wpmSlider.addEventListener('input', (e) => {
             // Only allow manual adjustment when not in learning mode
@@ -620,6 +1759,9 @@ class FlashReadApp {
             this.elements.wordOrp.style.color = '';
 
             this.setState('RUNNING');
+
+            // Auto-scroll to reading area on mobile
+            this.scrollToReadingArea();
         });
 
         this.elements.pauseBtn.addEventListener('click', () => {
@@ -655,6 +1797,11 @@ class FlashReadApp {
 
         // Keyboard shortcuts
         document.addEventListener('keydown', (e) => {
+            // Only process shortcuts when not in an input field
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                return;
+            }
+
             switch (e.key) {
                 case ' ':
                     e.preventDefault();
@@ -667,8 +1814,13 @@ class FlashReadApp {
                     }
                     break;
                 case 'Escape':
-                    this.setState('IDLE');
-                    this.closeThemeDropdown();
+                    // Close dictionary popup if open, otherwise reset
+                    if (this.elements.dictionaryPopup.style.display === 'flex') {
+                        this.closeDictionaryPopup();
+                    } else {
+                        this.setState('IDLE');
+                        this.closeThemeDropdown();
+                    }
                     break;
                 case 'ArrowUp':
                     e.preventDefault();
@@ -682,6 +1834,34 @@ class FlashReadApp {
                     // Only allow manual adjustment when not in learning mode
                     if (!this.isInLearningMode()) {
                         this.adjustWPM(-10);
+                    }
+                    break;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    // Navigate to previous word
+                    if (this.state !== 'IDLE') {
+                        this.previousWord();
+                    }
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    // Navigate to next word
+                    if (this.state !== 'IDLE') {
+                        this.nextWord();
+                    }
+                    break;
+                case 'd':
+                case 'D':
+                    e.preventDefault();
+                    // Show dictionary for current word
+                    if (this.state !== 'IDLE' && this.currentWordIndex < this.words.length) {
+                        const currentWord = this.words[this.currentWordIndex];
+                        // Extract the first word from the chunk if it's a multi-word chunk
+                        let wordToLookup = currentWord.text;
+                        if (currentWord.isChunk && currentWord.words && currentWord.words.length > 0) {
+                            wordToLookup = currentWord.words[0].text || currentWord.text.split(' ')[0];
+                        }
+                        this.showDictionaryPopup(wordToLookup);
                     }
                     break;
                 case 't':
@@ -856,6 +2036,7 @@ class FlashReadApp {
             sessionCount: this.sessionCount,
             successfulSessions: this.successfulSessions,
             currentTargetWPM: this.currentTargetWPM,
+            multiWordCount: this.multiWordCount,
             timestamp: Date.now()
         };
 
@@ -882,8 +2063,12 @@ class FlashReadApp {
                     this.successfulSessions = data.successfulSessions || 0;
                     this.currentTargetWPM = data.currentTargetWPM || 150;
 
-                    // Update slider and display
+                    // Restore multi-word count
+                    this.multiWordCount = data.multiWordCount || 1;
+
+                    // Update sliders and displays
                     this.elements.wpmSlider.value = this.wpm;
+                    this.elements.multiWordSlider.value = this.multiWordCount;
 
                     // Update mode buttons UI to reflect saved state
                     if (this.learningMode) {
@@ -906,6 +2091,7 @@ class FlashReadApp {
 
                     this.updateCharCount();
                     this.updateWPMDisplay();
+                    this.updateMultiWordDisplay();
 
                     // Update live speed display to reflect loaded state
                     this.updateLiveSpeedDisplay();
@@ -1049,7 +2235,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
         ErrorHandler.log(error, 'App Initialization');
         ErrorHandler.showUserMessage('Failed to initialize the app. Please refresh the page.');
-        
+
         // Hide loading screen even on error
         const loadingScreen = document.getElementById('loadingScreen');
         if (loadingScreen) {
@@ -1057,6 +2243,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 });
+
+// Register service worker for PWA functionality
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+            .then((registration) => {
+                console.log('ServiceWorker registration successful with scope: ', registration.scope);
+            })
+            .catch((error) => {
+                console.log('ServiceWorker registration failed: ', error);
+            });
+    });
+}
 
 // Global error handling
 window.addEventListener('error', (event) => {

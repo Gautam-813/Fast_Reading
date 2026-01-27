@@ -32,7 +32,24 @@
     
     <link rel="stylesheet" href="styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    
+
+    <!-- PDF.js for PDF processing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        // Set the worker source for PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Flash Read">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#667eea">
+
+    <!-- PWA Icons -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+
     <!-- Accessibility -->
     <meta name="color-scheme" content="dark light">
 </head>
@@ -87,17 +104,136 @@
             <section class="input-section" id="inputSection">
                 <div class="section-header">
                     <h2>Start Your Speed Reading Journey</h2>
-                    <p>Paste any text below and train your brain to read faster</p>
+                    <p>Paste any text below or upload a file to train your brain to read faster</p>
                 </div>
+
+                <!-- File Upload Area -->
+                <div class="file-upload-container">
+                    <div class="file-upload-area" id="fileUploadArea">
+                        <div class="upload-icon">📁</div>
+                        <p class="upload-text">Drag & drop your file here or click to browse</p>
+                        <p class="upload-hint">Supports: TXT, PDF files</p>
+                        <input type="file" id="fileInput" accept=".txt,.pdf" style="display: none;">
+                        <button class="browse-btn" id="browseBtn">Browse Files</button>
+                    </div>
+                    <div class="file-preview" id="filePreview" style="display: none;">
+                        <div class="preview-header">
+                            <h3>File Preview</h3>
+                            <button class="remove-file-btn" id="removeFileBtn">×</button>
+                        </div>
+                        <div class="preview-content">
+                            <p><strong>File:</strong> <span id="fileName">-</span></p>
+                            <p><strong>Type:</strong> <span id="fileType">-</span></p>
+                            <p><strong>Size:</strong> <span id="fileSize">-</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Page Selection Modal -->
+                <div class="page-selection-modal" id="pageSelectionModal" style="display: none;">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3>Select Reading Range</h3>
+                            <button class="close-modal" id="closePageModal">×</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="page-navigation">
+                                <div class="page-controls">
+                                    <label for="startPageSelect">Start from page:</label>
+                                    <select id="startPageSelect" class="page-select">
+                                        <option value="">Select starting page</option>
+                                    </select>
+
+                                    <label for="endPageSelect">End at page:</label>
+                                    <select id="endPageSelect" class="page-select">
+                                        <option value="">Select ending page</option>
+                                    </select>
+                                </div>
+
+                                <div class="page-preview-container">
+                                    <h4>Page Preview</h4>
+                                    <div class="page-preview" id="pagePreview">
+                                        <p>Select a page to preview its content</p>
+                                    </div>
+                                </div>
+
+                                <div class="position-controls">
+                                    <label for="startPosition">Start from position:</label>
+                                    <input type="range" id="startPosition" min="0" max="100" value="0" class="position-slider">
+                                    <div class="position-info">
+                                        <span>Beginning</span>
+                                        <span id="positionPercent">0%</span>
+                                        <span>End</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="modal-actions">
+                                <button class="btn btn-primary" id="applyPageSelection">Apply Selection</button>
+                                <button class="btn btn-outline" id="cancelPageSelection">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Content Generation Panel -->
+                <div class="content-generation-panel" id="contentGenerationPanel" style="display: none;">
+                    <div class="panel-header">
+                        <h3>AI Content Generator</h3>
+                        <button class="close-panel" id="closeContentGenBtn">×</button>
+                    </div>
+                    <div class="generation-options">
+                        <div class="input-group">
+                            <label for="contentTopic">Topic or Request:</label>
+                            <input type="text" id="contentTopic" placeholder="Enter topic, subject, or specific request...">
+                        </div>
+
+                        <div class="input-group">
+                            <label for="contentType">Content Type:</label>
+                            <select id="contentType">
+                                <option value="paragraph">Paragraph</option>
+                                <option value="rhyme">Rhyme/Poem</option>
+                                <option value="story">Short Story</option>
+                                <option value="educational">Educational Content</option>
+                                <option value="custom">Custom</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="contentDifficulty">Difficulty:</label>
+                            <select id="contentDifficulty">
+                                <option value="easy">Easy (Kids)</option>
+                                <option value="medium">Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="contentLength">Length:</label>
+                            <select id="contentLength">
+                                <option value="short">Short (1-2 sentences)</option>
+                                <option value="medium">Medium (3-5 sentences)</option>
+                                <option value="long">Long (6+ sentences)</option>
+                            </select>
+                        </div>
+
+                        <button class="btn btn-primary" id="generateContentBtn">
+                            <span class="btn-icon">✨</span>
+                            Generate Content
+                        </button>
+                    </div>
+                </div>
+
                 <div class="input-container">
-                    <textarea 
-                        id="textInput" 
+                    <textarea
+                        id="textInput"
                         placeholder="Paste your text here... Try an article, book chapter, or any content you want to read faster."
                         rows="8"
                     ></textarea>
                     <div class="input-footer">
                         <span class="char-count" id="charCount">0 characters</span>
                         <button class="clear-btn" id="clearBtn">Clear</button>
+                        <button class="btn btn-secondary" id="showContentGenBtn">Generate Content</button>
                     </div>
                 </div>
             </section>
@@ -128,6 +264,20 @@
                         <div class="learning-progress" id="learningProgress" style="display: none;">
                             <span class="level-info">Level <span id="currentLevel">1</span></span>
                             <span class="next-target">Next: <span id="nextTargetWPM">175</span> WPM</span>
+                        </div>
+                    </div>
+
+                    <!-- Dictionary Popup -->
+                    <div class="dictionary-popup" id="dictionaryPopup" style="display: none;">
+                        <div class="popup-content">
+                            <div class="popup-header">
+                                <h3 id="dictWord">Word</h3>
+                                <button class="close-dict" id="closeDictBtn">×</button>
+                            </div>
+                            <div class="popup-body">
+                                <div class="definition" id="wordDefinition">Loading definition...</div>
+                                <div class="synonyms" id="wordSynonyms"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -164,6 +314,27 @@
                     </div>
                 </div>
 
+                <div class="multi-word-control">
+                    <label class="multi-word-label">
+                        Words Per Display
+                        <span class="multi-word-value" id="multiWordValue">1 word</span>
+                    </label>
+                    <input
+                        type="range"
+                        id="multiWordSlider"
+                        min="1"
+                        max="10"
+                        value="1"
+                        class="multi-word-slider"
+                    >
+                    <div class="multi-word-presets">
+                        <button class="preset-btn" data-words="1">Single</button>
+                        <button class="preset-btn" data-words="3">Phrase</button>
+                        <button class="preset-btn" data-words="5">Sentence</button>
+                        <button class="preset-btn" data-words="10">Chunk</button>
+                    </div>
+                </div>
+
                 <div class="control-buttons">
                     <button class="btn btn-primary" id="startBtn">
                         <span class="btn-icon">▶</span>
@@ -176,6 +347,14 @@
                     <button class="btn btn-secondary" id="resumeBtn" style="display: none;">
                         <span class="btn-icon">▶</span>
                         Resume
+                    </button>
+                    <button class="btn btn-outline" id="prevWordBtn" title="Previous Word">
+                        <span class="btn-icon">⏮</span>
+                        Prev
+                    </button>
+                    <button class="btn btn-outline" id="nextWordBtn" title="Next Word">
+                        <span class="btn-icon">⏭</span>
+                        Next
                     </button>
                     <button class="btn btn-outline" id="resetBtn">
                         <span class="btn-icon">↺</span>
