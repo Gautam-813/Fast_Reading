@@ -185,6 +185,38 @@ body {
     margin-bottom: 1.5rem;
 }
 
+/* Upload Type Selector */
+.upload-type-selector {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    justify-content: center;
+}
+
+.upload-type-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: var(--text-secondary);
+    padding: 0.5rem 1rem;
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+    transition: var(--transition);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.upload-type-btn:hover {
+    background: var(--text-accent);
+    color: var(--text-primary);
+    border-color: var(--text-accent);
+}
+
+.upload-type-btn.active {
+    background: var(--text-accent);
+    color: var(--text-primary);
+    border-color: var(--text-accent);
+}
+
 .file-upload-area {
     border: 2px dashed rgba(255, 255, 255, 0.2);
     border-radius: var(--border-radius);
@@ -208,6 +240,12 @@ body {
 }
 
 .upload-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+}
+
+/* Camera icon for OCR */
+.camera-icon {
     font-size: 3rem;
     margin-bottom: 1rem;
 }
@@ -1057,6 +1095,123 @@ body {
     gap: 1rem;
     justify-content: center;
     flex-wrap: wrap;
+}
+
+/* Full Page Mode Styles */
+.full-page-container {
+    background: var(--bg-secondary);
+    border-radius: var(--border-radius);
+    padding: 2rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 2rem;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.full-page-text-area {
+    line-height: 1.8;
+    font-size: 100%;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.text-word {
+    margin-right: 0.2em;
+}
+
+.highlighted-word {
+    border-radius: 2px;
+    padding: 1px 2px;
+}
+
+/* Full Page Controls */
+.full-page-controls {
+    background: var(--bg-secondary);
+    border-radius: var(--border-radius);
+    padding: 1.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 1.5rem;
+}
+
+.reading-mode-toggle {
+    text-align: center;
+    margin-bottom: 1.5rem;
+}
+
+.highlight-color-control {
+    margin-bottom: 1.5rem;
+}
+
+.highlight-color-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    text-align: center;
+}
+
+.color-picker-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.color-picker {
+    width: 50px;
+    height: 40px;
+    border: none;
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+}
+
+.color-presets {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.color-preset-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.color-preset-btn:hover {
+    transform: scale(1.2);
+    border-color: white;
+}
+
+.zoom-control {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.zoom-label {
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.zoom-buttons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+#zoomInBtn, #zoomOutBtn {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    font-weight: bold;
 }
 
 .btn {

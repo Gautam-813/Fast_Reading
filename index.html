@@ -109,13 +109,30 @@
 
                 <!-- File Upload Area -->
                 <div class="file-upload-container">
+                    <!-- Upload Type Selector -->
+                    <div class="upload-type-selector">
+                        <button class="upload-type-btn active" id="regularUploadBtn">Regular Files</button>
+                        <button class="upload-type-btn" id="ocrUploadBtn">Image to Text (OCR)</button>
+                    </div>
+
                     <div class="file-upload-area" id="fileUploadArea">
                         <div class="upload-icon">📁</div>
                         <p class="upload-text">Drag & drop your file here or click to browse</p>
-                        <p class="upload-hint">Supports: TXT, PDF files</p>
-                        <input type="file" id="fileInput" accept=".txt,.pdf" style="display: none;">
+                        <p class="upload-hint">Supports: TXT, PDF, JPG, PNG, WEBP, GIF files</p>
+                        <input type="file" id="fileInput" accept=".txt,.pdf,.jpg,.jpeg,.png,.webp,.gif" style="display: none;">
                         <button class="browse-btn" id="browseBtn">Browse Files</button>
                     </div>
+
+                    <!-- OCR Upload Area -->
+                    <div class="file-upload-area" id="ocrUploadArea" style="display: none;">
+                        <div class="upload-icon">📷</div>
+                        <p class="upload-text">Take a photo or upload an image with text</p>
+                        <p class="upload-hint">Capture text from books, documents, or signs</p>
+                        <input type="file" id="ocrFileInput" accept=".jpg,.jpeg,.png,.webp,.gif" style="display: none;">
+                        <button class="browse-btn" id="ocrBrowseBtn">Upload Image for OCR</button>
+                        <button class="browse-btn" id="ocrCameraBtn" style="margin-top: 10px;">Use Camera</button>
+                    </div>
+
                     <div class="file-preview" id="filePreview" style="display: none;">
                         <div class="preview-header">
                             <h3>File Preview</h3>
@@ -332,6 +349,37 @@
                         <button class="preset-btn" data-words="3">Phrase</button>
                         <button class="preset-btn" data-words="5">Sentence</button>
                         <button class="preset-btn" data-words="10">Chunk</button>
+                    </div>
+                </div>
+
+                <!-- Full Page Mode Controls -->
+                <div class="full-page-controls" id="fullPageControls" style="display: none;">
+                    <div class="reading-mode-toggle">
+                        <button class="btn btn-secondary" id="readingModeToggle" title="Switch between RSVP and Full Page modes">
+                            Switch to Full Page Mode
+                        </button>
+                    </div>
+
+                    <div class="highlight-color-control">
+                        <label class="highlight-color-label">Highlight Color</label>
+                        <div class="color-picker-container">
+                            <input type="color" id="highlightColorPicker" value="#ff4757" class="color-picker">
+                            <div class="color-presets">
+                                <button class="color-preset-btn" style="background-color: #ff4757;" data-color="#ff4757" title="Red"></button>
+                                <button class="color-preset-btn" style="background-color: #2ed573;" data-color="#2ed573" title="Green"></button>
+                                <button class="color-preset-btn" style="background-color: #3742fa;" data-color="#3742fa" title="Blue"></button>
+                                <button class="color-preset-btn" style="background-color: #ffa502;" data-color="#ffa502" title="Yellow"></button>
+                                <button class="color-preset-btn" style="background-color: #a55eea;" data-color="#a55eea" title="Purple"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="zoom-control">
+                        <label class="zoom-label">Zoom Level: <span id="zoomLevelDisplay">100%</span></label>
+                        <div class="zoom-buttons">
+                            <button class="btn btn-outline" id="zoomOutBtn" title="Zoom Out">−</button>
+                            <button class="btn btn-outline" id="zoomInBtn" title="Zoom In">+</button>
+                        </div>
                     </div>
                 </div>
 

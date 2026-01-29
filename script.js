@@ -60,6 +60,20 @@ class FlashReadApp {
             fileType: document.getElementById('fileType'),
             fileSize: document.getElementById('fileSize'),
 
+            // OCR elements
+            ocrUploadArea: document.getElementById('ocrUploadArea'),
+            ocrFileInput: document.getElementById('ocrFileInput'),
+            ocrBrowseBtn: document.getElementById('ocrBrowseBtn'),
+            ocrCameraBtn: document.getElementById('ocrCameraBtn'),
+
+            // Full page mode elements
+            fullPageControls: document.getElementById('fullPageControls'),
+            readingModeToggle: document.getElementById('readingModeToggle'),
+            highlightColorPicker: document.getElementById('highlightColorPicker'),
+            colorPresetBtns: document.querySelectorAll('.color-preset-btn'),
+            zoomInBtn: document.getElementById('zoomInBtn'),
+            zoomOutBtn: document.getElementById('zoomOutBtn'),
+
             // Page selection elements
             pageSelectionModal: document.getElementById('pageSelectionModal'),
             startPageSelect: document.getElementById('startPageSelect'),
@@ -115,6 +129,16 @@ class FlashReadApp {
         this.loadedPagesCache = new Map(); // Cache for loaded pages to manage memory
         this.maxCachedPages = 20; // Maximum number of pages to keep in cache
 
+        // OCR properties
+        this.ocrSupported = false;
+        this.tesseractWorker = null;
+
+        // Full page reading properties
+        this.fullPageMode = false;
+        this.highlightColor = '#ff4757'; // Default red color
+        this.zoomLevel = 100; // Default zoom level
+        this.currentHighlightedIndex = -1; // Index of currently highlighted word
+
         // Learning mode properties
         this.learningMode = false;
         this.userLevel = 1; // Starting level
@@ -134,6 +158,10 @@ class FlashReadApp {
         this.updateUI();
         this.initializeLearningMode();
         this.initializeMultiWordControls();
+        this.initializeOCR();
+
+        // Initialize full page mode UI
+        this.updateReadingModeUI();
     }
     
     // Initialize multi-word controls
@@ -145,6 +173,128 @@ class FlashReadApp {
         // Update the slider and display
         this.elements.multiWordSlider.value = this.multiWordCount;
         this.updateMultiWordDisplay();
+    }
+
+    // Initialize OCR functionality
+    async initializeOCR() {
+        // Check if we can load the OCR library
+        this.ocrSupported = typeof Tesseract !== 'undefined';
+
+        if (!this.ocrSupported) {
+            // Dynamically load Tesseract.js if not already loaded
+            await this.loadTesseractJS();
+        }
+
+        this.ocrSupported = typeof Tesseract !== 'undefined';
+    }
+
+    // Dynamically load Tesseract.js library
+    async loadTesseractJS() {
+        return new Promise((resolve, reject) => {
+            if (typeof Tesseract !== 'undefined') {
+                resolve();
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js';
+            script.onload = () => {
+                console.log('Tesseract.js loaded successfully');
+                resolve();
+            };
+            script.onerror = () => {
+                console.error('Failed to load Tesseract.js');
+                reject(new Error('Failed to load Tesseract.js library'));
+            };
+            document.head.appendChild(script);
+        });
+    }
+
+    // Process image for OCR
+    async processImageForOCR(imageFile) {
+        if (!this.ocrSupported) {
+            this.showMessage('OCR functionality is not available. Please check your internet connection.', 'error');
+            return '';
+        }
+
+        try {
+            this.showMessage('Processing image for text extraction...', 'success');
+
+            // Create a temporary image element to draw the image
+            const img = new Image();
+            const imageUrl = URL.createObjectURL(imageFile);
+
+            img.onload = () => {
+                // Create a canvas to draw the image and enhance it for OCR
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+
+                // Set canvas dimensions to match the image
+                canvas.width = img.width;
+                canvas.height = img.height;
+
+                // Draw the image on the canvas
+                ctx.drawImage(img, 0, 0);
+
+                // Enhance the image for better OCR results
+                this.enhanceImageForOCR(ctx, canvas.width, canvas.height);
+
+                // Process the enhanced image with Tesseract
+                Tesseract.recognize(canvas, 'eng', { logger: m => console.log(m) })
+                    .then(({ data: { text } }) => {
+                        if (text && text.trim() !== '') {
+                            this.fileContent = text;
+                            this.populateTextInput(text);
+                            this.showMessage('Text extracted successfully! Ready for reading.', 'success');
+                        } else {
+                            this.showMessage('Could not extract text from the image. Please try another image.', 'error');
+                        }
+
+                        // Clean up
+                        URL.revokeObjectURL(imageUrl);
+                    })
+                    .catch(err => {
+                        console.error('OCR Error:', err);
+                        this.showMessage('Error processing image. Please try another image.', 'error');
+                        URL.revokeObjectURL(imageUrl);
+                    });
+            };
+
+            img.onerror = () => {
+                this.showMessage('Error loading image. Please try another file.', 'error');
+                URL.revokeObjectURL(imageUrl);
+            };
+
+            img.src = imageUrl;
+        } catch (error) {
+            console.error('Error in processImageForOCR:', error);
+            this.showMessage('Error processing image. Please try another file.', 'error');
+        }
+    }
+
+    // Enhance image for better OCR results
+    enhanceImageForOCR(ctx, width, height) {
+        // Get image data
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        // Convert to grayscale
+        for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+
+            // Calculate grayscale value
+            const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+
+            // Set RGB channels to grayscale value
+            data[i] = gray;
+            data[i + 1] = gray;
+            data[i + 2] = gray;
+        }
+
+        // Apply the enhanced image data back to canvas
+        ctx.putImageData(imageData, 0, 0);
     }
 
     // Initialize learning mode
@@ -174,25 +324,30 @@ class FlashReadApp {
             return [];
         }
 
-        // Split text into words, preserving punctuation
-        const wordRegex = /(\b[^\s]+\b|[.,!?;:\-"'"''""''"'"'])/g;
-        const matches = text.match(wordRegex) || [];
+        // Remove all punctuation to create a cleaner reading flow
+        // Keep only alphanumeric characters, spaces, and accented characters
+        const cleanText = text.replace(/[^\w\u00C0-\u017F\s]/g, '');
+
+        // Split the cleaned text into words
+        const tokens = cleanText.split(/\s+/).filter(token => token.trim() !== '');
 
         // Create individual word objects with ORP calculation
-        const wordObjects = matches.map(word => {
+        const wordObjects = tokens.map(word => {
+            if (!word) return null; // Skip empty tokens
+
             // Clean word and calculate ORP
-            const cleanWord = word.replace(/[^\w]/g, '');
+            const cleanWord = word.replace(/[^\w\u00C0-\u017F]/gi, '');
             const orpIndex = this.calculateORP(cleanWord);
 
             return {
-                text: word,
+                text: word,  // Use the punctuation-free word
                 cleanText: cleanWord,
                 orpIndex: orpIndex,
-                hasPunctuation: /[.,!?;:]$/.test(word),
-                isEndOfSentence: /[.!?]$/.test(word),
-                delay: this.calculateDelay(word)
+                hasPunctuation: false,  // No punctuation since we removed it
+                isEndOfSentence: false, // No sentence endings since we removed punctuation
+                delay: this.calculateDelay(word)  // Use the base delay without punctuation modifiers
             };
-        });
+        }).filter(Boolean); // Remove any null values
 
         // If multi-word display is enabled, group words accordingly
         if (this.multiWordCount > 1) {
@@ -239,26 +394,38 @@ class FlashReadApp {
     // ORP (Optimal Recognition Point) calculation
     calculateORP(word) {
         if (!word || word.length === 0) return 0;
-        
-        // ORP formula: Math.max(1, Math.round(word.length * 0.35))
-        const orpIndex = Math.max(1, Math.round(word.length * 0.35));
-        return Math.min(orpIndex, word.length - 1);
-    }
-    
-    // Calculate timing delay based on punctuation
-    calculateDelay(word) {
-        const baseDelay = 60000 / this.wpm; // Base delay in milliseconds
 
-        if (/[.,!?;:]$/.test(word)) {
-            if (/[.!?]$/.test(word)) {
-                // End of sentence - 100% delay increase
-                return baseDelay * 2;
-            } else {
-                // Comma or other punctuation - 30% delay increase
-                return baseDelay * 1.3;
+        // For ORP calculation, we should consider only the alphabetic characters
+        // Remove trailing punctuation for ORP calculation but keep the word structure
+        const cleanWord = word.replace(/[^\w\u00C0-\u017F]/gi, '');
+
+        if (!cleanWord || cleanWord.length === 0) return 0;
+
+        // ORP formula: Math.max(1, Math.round(cleanWord.length * 0.35))
+        const orpIndex = Math.max(1, Math.round(cleanWord.length * 0.35));
+
+        // Map the ORP index from the clean word back to the original word with punctuation
+        // Find the position of the ORP character in the original word
+        let cleanCharIndex = 0;
+        for (let i = 0; i < word.length; i++) {
+            if (/\w/.test(word[i])) { // If it's a word character
+                if (cleanCharIndex === orpIndex - 1) { // -1 because ORP is 0-indexed for display purposes
+                    return i;
+                }
+                cleanCharIndex++;
             }
         }
 
+        // Fallback: if we couldn't map it properly, use the original calculation on the full word
+        const fallbackOrpIndex = Math.max(1, Math.round(word.length * 0.35));
+        return Math.min(fallbackOrpIndex, word.length - 1);
+    }
+    
+    // Calculate timing delay (no punctuation delays since punctuation is removed)
+    calculateDelay(word) {
+        const baseDelay = 60000 / this.wpm; // Base delay in milliseconds
+
+        // Since punctuation has been removed, use only the base delay
         return baseDelay;
     }
 
@@ -366,13 +533,10 @@ class FlashReadApp {
     // Handle file selection
     handleFileSelect(file) {
         // Validate file type
-        const validTypes = ['text/plain', 'application/pdf'];
+        const validTextTypes = ['text/plain'];
+        const validDocumentTypes = ['application/pdf'];
+        const validImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
         const fileExtension = file.name.split('.').pop().toLowerCase();
-
-        if (!validTypes.includes(file.type) && !['txt', 'pdf'].includes(fileExtension)) {
-            this.showMessage('Invalid file type. Please upload a TXT or PDF file.', 'error');
-            return;
-        }
 
         // Check file size (limit to 10MB)
         if (file.size > 10 * 1024 * 1024) {
@@ -380,14 +544,22 @@ class FlashReadApp {
             return;
         }
 
-        this.currentFile = file;
-        this.updateFilePreview();
-
-        // Process the file based on type
-        if (file.type === 'text/plain' || fileExtension === 'txt') {
+        // Determine file type and process accordingly
+        if (validTextTypes.includes(file.type) || fileExtension === 'txt') {
+            this.currentFile = file;
+            this.updateFilePreview();
             this.processTxtFile(file);
-        } else if (file.type === 'application/pdf' || fileExtension === 'pdf') {
+        } else if (validDocumentTypes.includes(file.type) || fileExtension === 'pdf') {
+            this.currentFile = file;
+            this.updateFilePreview();
             this.processPdfFile(file);
+        } else if (validImageTypes.includes(file.type) || ['jpeg', 'jpg', 'png', 'webp', 'gif'].includes(fileExtension)) {
+            this.currentFile = file;
+            this.updateFilePreview();
+            this.processImageForOCR(file);
+        } else {
+            this.showMessage('Invalid file type. Please upload a TXT, PDF, or image file (JPG, PNG, WEBP, GIF).', 'error');
+            return;
         }
     }
 
@@ -734,6 +906,24 @@ class FlashReadApp {
         this.checkMemoryUsage();
     }
 
+    // Switch between regular file upload and OCR upload
+    switchUploadType(type) {
+        const regularUploadBtn = document.getElementById('regularUploadBtn');
+        const ocrUploadBtn = document.getElementById('ocrUploadBtn');
+
+        if (type === 'regular') {
+            this.elements.fileUploadArea.style.display = 'block';
+            this.elements.ocrUploadArea.style.display = 'none';
+            regularUploadBtn.classList.add('active');
+            ocrUploadBtn.classList.remove('active');
+        } else if (type === 'ocr') {
+            this.elements.fileUploadArea.style.display = 'none';
+            this.elements.ocrUploadArea.style.display = 'block';
+            regularUploadBtn.classList.remove('active');
+            ocrUploadBtn.classList.add('active');
+        }
+    }
+
     // Update multi-word display
     updateMultiWordDisplay() {
         // Update the display value
@@ -744,6 +934,176 @@ class FlashReadApp {
         this.elements.multiWordPresets.forEach(btn => {
             btn.classList.toggle('active', parseInt(btn.dataset.words) === this.multiWordCount);
         });
+    }
+
+    // Toggle between RSVP and Full Page modes
+    toggleReadingMode() {
+        this.fullPageMode = !this.fullPageMode;
+
+        // Update UI to reflect the current mode
+        this.updateReadingModeUI();
+
+        // Show appropriate view based on mode
+        if (this.fullPageMode) {
+            this.showFullPageView();
+        } else {
+            this.showRSVPView();
+        }
+    }
+
+    // Update UI to reflect current reading mode
+    updateReadingModeUI() {
+        const modeToggleBtn = document.getElementById('readingModeToggle');
+        if (modeToggleBtn) {
+            if (this.fullPageMode) {
+                modeToggleBtn.textContent = 'Switch to RSVP Mode';
+                modeToggleBtn.title = 'Show one word at a time';
+            } else {
+                modeToggleBtn.textContent = 'Switch to Full Page Mode';
+                modeToggleBtn.title = 'Show full page with highlighted words';
+            }
+        }
+    }
+
+    // Show full page view with text and highlighting
+    showFullPageView() {
+        // Hide RSVP elements
+        this.elements.readerSection.style.display = 'none';
+
+        // Show full page elements
+        const fullPageContainer = document.getElementById('fullPageContainer');
+        if (fullPageContainer) {
+            fullPageContainer.style.display = 'block';
+
+            // Render the text with proper formatting
+            this.renderFullPageText(fullPageContainer);
+        } else {
+            // Create the full page container if it doesn't exist
+            this.createFullPageContainer();
+        }
+    }
+
+    // Show RSVP view (original single word display)
+    showRSVPView() {
+        // Hide full page elements
+        const fullPageContainer = document.getElementById('fullPageContainer');
+        if (fullPageContainer) {
+            fullPageContainer.style.display = 'none';
+        }
+
+        // Show RSVP elements
+        this.elements.readerSection.style.display = 'block';
+    }
+
+    // Create the full page container if it doesn't exist
+    createFullPageContainer() {
+        // Create the container element
+        const container = document.createElement('div');
+        container.id = 'fullPageContainer';
+        container.className = 'full-page-container';
+
+        // Add the container to the main content area
+        const mainContent = document.querySelector('.main-content');
+        mainContent.insertBefore(container, this.elements.controlsSection);
+
+        // Render the text in the container
+        this.renderFullPageText(container);
+    }
+
+    // Render text in full page format
+    renderFullPageText(container) {
+        // Clear the container
+        container.innerHTML = '';
+
+        // Create a scrollable text area
+        const textArea = document.createElement('div');
+        textArea.id = 'fullPageTextArea';
+        textArea.className = 'full-page-text-area';
+        textArea.style.fontSize = `${this.zoomLevel}%`;
+
+        // Add the text content with word spans for highlighting
+        let htmlContent = '';
+        this.words.forEach((wordObj, index) => {
+            htmlContent += `<span class="text-word" data-index="${index}">${wordObj.text}</span> `;
+        });
+
+        textArea.innerHTML = htmlContent;
+        container.appendChild(textArea);
+
+        // Apply current zoom level
+        this.applyZoomLevel();
+    }
+
+    // Highlight the current word in full page mode
+    highlightCurrentWord() {
+        if (!this.fullPageMode || this.currentWordIndex >= this.words.length) return;
+
+        // Remove previous highlight
+        const prevHighlighted = document.querySelector('.highlighted-word');
+        if (prevHighlighted) {
+            prevHighlighted.classList.remove('highlighted-word');
+            prevHighlighted.style.backgroundColor = '';
+        }
+
+        // Add highlight to current word
+        const currentWordSpan = document.querySelector(`.text-word[data-index="${this.currentWordIndex}"]`);
+        if (currentWordSpan) {
+            currentWordSpan.classList.add('highlighted-word');
+            currentWordSpan.style.backgroundColor = this.highlightColor;
+            currentWordSpan.style.borderRadius = '2px';
+            currentWordSpan.style.padding = '1px 2px';
+
+            // Scroll to keep the highlighted word visible
+            this.scrollToHighlightedWord(currentWordSpan);
+        }
+
+        this.currentHighlightedIndex = this.currentWordIndex;
+    }
+
+    // Scroll to keep the highlighted word visible
+    scrollToHighlightedWord(element) {
+        element.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+            inline: 'center'
+        });
+    }
+
+    // Change the highlight color
+    setHighlightColor(color) {
+        this.highlightColor = color;
+
+        // Update any currently highlighted word
+        const highlightedWord = document.querySelector('.highlighted-word');
+        if (highlightedWord) {
+            highlightedWord.style.backgroundColor = this.highlightColor;
+        }
+    }
+
+    // Apply zoom level to the text
+    applyZoomLevel() {
+        const textArea = document.getElementById('fullPageTextArea');
+        if (textArea) {
+            textArea.style.fontSize = `${this.zoomLevel}%`;
+        }
+
+        // Update zoom display
+        const zoomDisplay = document.getElementById('zoomLevelDisplay');
+        if (zoomDisplay) {
+            zoomDisplay.textContent = `${this.zoomLevel}%`;
+        }
+    }
+
+    // Increase zoom level
+    zoomIn() {
+        this.zoomLevel = Math.min(200, this.zoomLevel + 10);
+        this.applyZoomLevel();
+    }
+
+    // Decrease zoom level
+    zoomOut() {
+        this.zoomLevel = Math.max(50, this.zoomLevel - 10);
+        this.applyZoomLevel();
     }
 
     // Show dictionary popup for a word
@@ -1125,6 +1485,11 @@ class FlashReadApp {
 
             this.updateProgress();
             this.updateStats();
+
+            // Highlight current word in full page mode
+            if (this.fullPageMode) {
+                this.highlightCurrentWord();
+            }
         }
     }
 
@@ -1231,7 +1596,7 @@ class FlashReadApp {
             return this.formatWordChunk(wordData);
         }
 
-        // Original single word formatting
+        // Single word formatting with proper punctuation handling
         const { text, orpIndex } = wordData;
 
         if (orpIndex >= 0 && orpIndex < text.length) {
@@ -1246,7 +1611,7 @@ class FlashReadApp {
             };
         }
 
-        // Fallback for single character words
+        // Fallback for cases where ORP index is invalid
         return {
             left: '',
             orp: text,
@@ -1307,6 +1672,10 @@ class FlashReadApp {
         switch (newState) {
             case 'RUNNING':
                 this.startReading();
+                // Show full page controls when starting to read
+                if (this.elements.fullPageControls) {
+                    this.elements.fullPageControls.style.display = 'block';
+                }
                 break;
             case 'PAUSED':
                 this.pauseReading();
@@ -1369,6 +1738,11 @@ class FlashReadApp {
         this.updateProgress();
         this.updateStats();
 
+        // Highlight current word in full page mode
+        if (this.fullPageMode) {
+            this.highlightCurrentWord();
+        }
+
         // Schedule next word
         this.timer = setTimeout(() => {
             this.currentWordIndex++;
@@ -1422,6 +1796,12 @@ class FlashReadApp {
             }
         }
 
+        // Also hide full page container if it exists
+        const fullPageContainer = document.getElementById('fullPageContainer');
+        if (fullPageContainer) {
+            fullPageContainer.style.display = 'none';
+        }
+
         this.updateUI();
     }
     
@@ -1465,6 +1845,11 @@ class FlashReadApp {
         const showReader = state !== 'IDLE';
         this.elements.inputSection.style.display = showReader ? 'none' : 'block';
         this.elements.readerSection.style.display = showReader ? 'block' : 'none';
+
+        // Show/hide full page controls based on state
+        if (this.elements.fullPageControls) {
+            this.elements.fullPageControls.style.display = showReader ? 'block' : 'none';
+        }
 
         // Update stats with animation
         this.updateStatWithAnimation('currentWPM', this.wpm);
@@ -1635,6 +2020,65 @@ class FlashReadApp {
             if (!e.target.closest('.remove-file-btn')) {
                 this.elements.fileInput.click();
             }
+        });
+
+        // Upload type switching
+        const regularUploadBtn = document.getElementById('regularUploadBtn');
+        const ocrUploadBtn = document.getElementById('ocrUploadBtn');
+
+        if (regularUploadBtn && ocrUploadBtn) {
+            regularUploadBtn.addEventListener('click', () => {
+                this.switchUploadType('regular');
+            });
+
+            ocrUploadBtn.addEventListener('click', () => {
+                this.switchUploadType('ocr');
+            });
+        }
+
+        // OCR functionality
+        this.elements.ocrBrowseBtn.addEventListener('click', () => {
+            this.elements.ocrFileInput.click();
+        });
+
+        this.elements.ocrFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                this.handleFileSelect(e.target.files[0]); // Reuse the same handler for images
+            }
+        });
+
+        // Camera button functionality
+        this.elements.ocrCameraBtn.addEventListener('click', () => {
+            // Trigger camera capture
+            this.elements.ocrFileInput.click(); // Mobile browsers will typically show camera option when clicking file input with image accept
+        });
+
+        // Full page mode controls
+        this.elements.readingModeToggle.addEventListener('click', () => {
+            this.toggleReadingMode();
+        });
+
+        // Highlight color picker
+        this.elements.highlightColorPicker.addEventListener('change', (e) => {
+            this.setHighlightColor(e.target.value);
+        });
+
+        // Color preset buttons
+        this.elements.colorPresetBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const color = e.target.getAttribute('data-color');
+                this.setHighlightColor(color);
+                this.elements.highlightColorPicker.value = color;
+            });
+        });
+
+        // Zoom controls
+        this.elements.zoomInBtn.addEventListener('click', () => {
+            this.zoomIn();
+        });
+
+        this.elements.zoomOutBtn.addEventListener('click', () => {
+            this.zoomOut();
         });
 
         // Remove file functionality
